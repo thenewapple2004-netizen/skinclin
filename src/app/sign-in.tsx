@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ReactNode } from 'react';
 
 import { useKeyboard } from '@/hooks/useKeyboard';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance, type ScrollViewInstance, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CompanyLogo } from '@/components/CompanyBadge';
@@ -32,11 +32,11 @@ export default function AuthScreen() {
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const signup = mode === 'signup';
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const keyboard = useKeyboard();
 
   /** Scroll a tapped field above the keyboard (Android does not do this itself in edge-to-edge mode). */
-  const reveal = (node: View | null) => {
+  const reveal = (node: HostInstance | null) => {
     const inner = scroll.current?.getInnerViewNode();
     if (!node || !inner) return;
     setTimeout(() => node.measureLayout(inner, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }), () => undefined), 300);
@@ -269,8 +269,8 @@ function RoleCard({ icon, title, sub, active, onPress }: { icon: IconName; title
   );
 }
 
-function Field({ icon, trailing, onReveal, ...input }: TextInputProps & { icon: IconName; trailing?: ReactNode; onReveal?: (node: View | null) => void }) {
-  const ref = useRef<View>(null);
+function Field({ icon, trailing, onReveal, ...input }: TextInputProps & { icon: IconName; trailing?: ReactNode; onReveal?: (node: HostInstance | null) => void }) {
+  const ref = useRef<HostInstance>(null);
   return (
     <View ref={ref} style={styles.field}>
       <Ionicons name={icon} size={18} color={colors.textFaint} />

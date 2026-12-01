@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, BackHandler, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatDrawer } from '@/components/chat/ChatDrawer';
@@ -23,7 +23,7 @@ export default function AssistantScreen() {
   const { user, scans, getScan, conversations, createConversation, loadMessages, saveMessages, renameConversation, setConversationScan, deleteConversation } = useApp();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboard();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const skipLoad = useRef<string | null>(null);
 
   const [activeId, setActiveId] = useState<string | null>(null);

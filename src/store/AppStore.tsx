@@ -150,7 +150,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         // Cloud rows have no photo; keep the local photo path when this device has it.
         const localById = new Map(local.map((s) => [s.id, s]));
-        const merged = [...remote.map((r) => ({ ...r, imageUri: localById.get(r.id)?.imageUri ?? '' })), ...localOnly].sort(byNewest);
+        // `analysis` (routing decision, cosmetic metrics) is device-local too: keep it.
+        const merged = [...remote.map((r) => ({ ...r, imageUri: localById.get(r.id)?.imageUri ?? '', analysis: localById.get(r.id)?.analysis })), ...localOnly].sort(byNewest);
         if (userRef.current?.id === uid) await commitScans(merged, uid);
         setSyncError(null);
         setSyncStatus('idle');

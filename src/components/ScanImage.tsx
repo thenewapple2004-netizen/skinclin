@@ -97,7 +97,7 @@ export function ScanImage({ uri, width, height, cam, camSize = 7, showHeatmap, r
       ) : (
         <Image source={source} style={{ width: '100%', height: '100%' }} resizeMode="cover" onError={() => setFailedUri(uri)} />
       )}
-      {showHeatmap && cam && !missing && <Heatmap cam={cam} size={camSize} />}
+      {showHeatmap && cam && cam.length > 0 && !missing && <Heatmap cam={cam} size={camSize} />}
     </View>
   );
 }

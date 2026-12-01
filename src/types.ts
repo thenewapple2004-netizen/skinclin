@@ -30,12 +30,76 @@ export interface AnalysisResult {
   camSize: number;
   features: Feature[];
   risk: Risk;
-  quality: 'Good' | 'Fair' | 'Poor';
+  /** 'Unknown' only when the quality check itself could not run (never guessed). */
+  quality: 'Good' | 'Fair' | 'Poor' | 'Unknown';
   model: string;
   inferenceMs: number;
 }
 
+/** Which analysis pipelines a scan ran. */
+export type AnalysisMode = 'skin_health' | 'cosmetic' | 'combined';
+/** What the user asked for; 'auto' lets the Analysis Router decide. */
+export type AnalysisIntent = 'auto' | AnalysisMode;
+
+export type CosmeticMetricId =
+  | 'wrinkles'
+  | 'fineLines'
+  | 'pores'
+  | 'texture'
+  | 'pigmentation'
+  | 'dryness'
+  | 'firmness'
+  | 'elasticity'
+  | 'collagenLoss'
+  | 'skinAge';
+
+/** Qualitative level of an experimental visual indicator (uncalibrated; never a percentage). */
+export type VisualLevel = 'few' | 'some' | 'many';
+
+/** One facial region's finding for an indicator: a level, or the reason it was not measured. */
+export interface RegionFinding {
+  region: string;
+  level?: VisualLevel;
+  reason?: string;
+}
+
+/**
+ * One cosmetic metric. `value` exists only when a validated analyzer actually measured it.
+ * 'indicator' = experimental visual indicator: a qualitative level from image analysis, not a
+ * clinically validated measurement.
+ */
+export type CosmeticMetric =
+  | { id: CosmeticMetricId; label: string; status: 'measured'; value: number; unit: string; method: string }
+  | { id: CosmeticMetricId; label: string; status: 'indicator'; level: VisualLevel; regions: RegionFinding[]; method: string }
+  | { id: CosmeticMetricId; label: string; status: 'not_measured'; reason: string };
+
+/** Result of the face check that gates cosmetic analysis. */
+export type FaceStatus = 'ok' | 'no_face' | 'multiple_faces' | 'too_small' | 'partial' | 'unavailable' | 'error';
+
+/** What is stored with a scan: the check outcome, not the raw landmarks (those are used in memory only). */
+export interface FaceSummary {
+  status: FaceStatus;
+  /** Plain-language reason, for anything other than 'ok'. */
+  reason?: string;
+  /** Face bounding box, normalised 0..1 to the oriented photo. */
+  box?: { x: number; y: number; width: number; height: number };
+  landmarkCount?: number;
+}
+
+export interface AnalysisInfo {
+  mode: AnalysisMode;
+  intent: AnalysisIntent;
+  /** Plain-language reasons for the routing decision, shown on the result screen. */
+  reasons: string[];
+  /** Present when the cosmetic pipeline was part of the plan. */
+  cosmetic?: CosmeticMetric[];
+  /** Face check that gated the cosmetic pipeline (absent when cosmetic analysis was not requested). */
+  face?: FaceSummary;
+}
+
 export interface Scan extends AnalysisResult {
+  /** Absent on scans made before the Analysis Router (those are skin-health scans). Device-local: not synced. */
+  analysis?: AnalysisInfo;
   id: string;
   /** file:// URI of the persisted photo, or `sample:<name>` for bundled demo images. */
   imageUri: string;

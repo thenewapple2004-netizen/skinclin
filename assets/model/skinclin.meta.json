@@ -1,7 +1,7 @@
 {
   "name": "skinclin",
   "runtime": "executorch",
-  "architecture": "custom_eformerv2_s2",
+  "architecture": "efficientformerv2_l",
   "inputSize": 224,
   "numClasses": 23,
   "camSize": 7,
@@ -36,10 +36,31 @@
   "outputs": {
     "feat": "float32 [1,C,h,w] final feature map; classifier + Grad-CAM in skinclin.head.json / head.ts"
   },
-  "channels": 288,
-  "quantize": "static",
-  "sizeBytes": 13421184,
-  "sha256": "06746a4bef8233ca11f515f9e31a83cf70263ff4676325a30ac9663b3b7d3412",
-  "trained": false,
-  "checkpoint": null
+  "channels": 384,
+  "quantize": "none",
+  "backend": "portable",
+  "sizeBytes": 104662548,
+  "sha256": "ffd45145ff2e4f76c19c59a6f31c155fba0a30739e7f9fc00d7946295184d89d",
+  "trained": true,
+  "checkpoint": "best.pt",
+  "onnx": {
+    "file": "skinclin.onnx",
+    "opset": 17,
+    "inputs": {
+      "pixels": "float32 [1,3,224,224] RGB 0..255"
+    },
+    "outputs": {
+      "feat": "float32 [1, 384, 7, 7]"
+    },
+    "sizeBytes": 102835039,
+    "sha256": "7ab1ff36c6d864bc62a1dcab12416f9792d74ea2f859811dc992e7f1f186e0c0",
+    "onnxruntime": "1.32.0",
+    "verified": {
+      "images": 8,
+      "maxRelFeatErr": 2.2302214347291738e-05,
+      "maxLogitDiff": 3.2067298889160156e-05,
+      "maxCamDiff": 0.00011684000492095947,
+      "top1Agreement": "8/8"
+    }
+  }
 }

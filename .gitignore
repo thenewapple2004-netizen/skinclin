@@ -46,3 +46,17 @@ yarn-error.*
 
 # local credential notes
 *.local.md
+
+# trained checkpoints (large; never commit)
+model_files/
+*.pt
+*.pth
+.venv/
+.venv-t213/
+
+# ONNX Runtime Web files, copied from node_modules on postinstall
+public/ort/
+# MediaPipe runtime, copied from node_modules on postinstall (the .task model is committed)
+public/mediapipe/vision_bundle.mjs
+public/mediapipe/wasm/
+public/mediapipe/VERSION

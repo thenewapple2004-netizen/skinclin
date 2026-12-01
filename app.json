@@ -7,7 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.skinclin.ai",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,6 +22,10 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.skinclin.ai",
       "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "permissions": [
+        "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -58,6 +66,16 @@
     "experiments": {
       "typedRoutes": true
     },
-    "backgroundColor": "#0B1B3A"
+    "backgroundColor": "#0B1B3A",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "aa751c11-8828-44b4-97a4-c2c9b998f7c9"
+      }
+    }
   }
 }

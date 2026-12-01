@@ -15,6 +15,7 @@ import { useApp } from '@/store/AppStore';
 import { colors, gradients, radius, shadow } from '@/theme';
 import type { ChatMessage, Scan } from '@/types';
 import { formatDay, scanCode } from '@/utils';
+import { hasSkinHealth, scanTitle } from '@/services/hybrid/router';
 
 const PROMPT_ICONS = ['sparkles-outline', 'eye-outline', 'medkit-outline', 'help-buoy-outline'] as const;
 
@@ -246,7 +247,7 @@ export default function AssistantScreen() {
               <Pressable style={styles.ctxChip} onPress={() => setPicker(true)}>
                 <ScanImage uri={scan.imageUri} width={22} height={22} radius={6} />
                 <Text style={styles.ctxText} numberOfLines={1}>
-                  {scan.predictions[0].label.split(' / ')[0]} · {Math.round(scan.predictions[0].confidence * 100)}%
+                  {hasSkinHealth(scan) ? `${scan.predictions[0].label.split(' / ')[0]} · ${Math.round(scan.predictions[0].confidence * 100)}%` : scanTitle(scan)}
                 </Text>
                 <Pressable onPress={() => chooseScan(null)} hitSlop={10} accessibilityLabel="Unlink scan">
                   <Ionicons name="close-circle" size={17} color={colors.textFaint} />
@@ -328,7 +329,7 @@ function ScanPicker({ visible, scans, selectedId, onClose, onPick, onNewScan }: 
               <ScanImage uri={s.imageUri} width={44} height={44} radius={12} cam={s.cam} camSize={s.camSize} showHeatmap />
               <View style={{ flex: 1 }}>
                 <Text style={styles.sheetRowTitle} numberOfLines={1}>
-                  {s.predictions[0].label}
+                  {scanTitle(s)}
                 </Text>
                 <Text style={styles.sheetRowSub}>
                   {scanCode(s.id)} · {s.bodyArea} · {formatDay(s.createdAt)}

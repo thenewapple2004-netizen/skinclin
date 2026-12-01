@@ -9,17 +9,30 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SAMPLE_URIS, ScanImage } from '@/components/ScanImage';
 import { type IconName } from '@/components/ui';
-import { analyzeImage, AnalysisRejected, preloadModel } from '@/services/analysis';
+import { AnalysisRejected, ModelUnavailable, preloadModel } from '@/services/analysis';
+import { MODE_LABEL, routeAnalysis } from '@/services/hybrid/router';
+import { runHybridAnalysis } from '@/services/hybrid/run';
 import { persistImage } from '@/services/images';
 import { useApp } from '@/store/AppStore';
 import { colors, gradients, radius } from '@/theme';
-import type { BodyArea } from '@/types';
+import type { AnalysisIntent, AnalysisMode, BodyArea } from '@/types';
 import { newId } from '@/utils';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const AREAS: BodyArea[] = ['Face', 'Arm', 'Back', 'Leg', 'Other'];
 const SAMPLE_LABELS: Record<string, string> = { 'sample:eczema': 'Eczema patch', 'sample:nevus': 'Pigmented mole', 'sample:acne': 'Acne' };
-const STEPS = ['Checking image quality', 'Running AI model on device', 'Generating explanation heatmap', 'Preparing your report'];
+const INTENTS: { value: AnalysisIntent; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'skin_health', label: 'Skin concern' },
+  { value: 'cosmetic', label: 'Cosmetic' },
+  { value: 'combined', label: 'Both' },
+];
+const MODES: AnalysisMode[] = ['skin_health', 'cosmetic', 'combined'];
+const STEPS: Record<AnalysisMode, string[]> = {
+  skin_health: ['Checking image quality', 'Running AI model on device', 'Generating explanation heatmap', 'Preparing your report'],
+  cosmetic: ['Checking image quality', 'Running cosmetic analysis', 'Preparing your report'],
+  combined: ['Checking image quality', 'Running AI model on device', 'Running cosmetic analysis', 'Preparing your report'],
+};
 
 const checks: { icon: IconName; label: string }[] = [
   { icon: 'sunny-outline', label: 'Good light' },
@@ -36,22 +49,32 @@ export default function ScanScreen() {
   const [facing, setFacing] = useState<CameraType>('back');
   const [torch, setTorch] = useState(false);
   const [area, setArea] = useState<BodyArea>('Arm');
-  const [analyzing, setAnalyzing] = useState<string | null>(null); // image uri being analysed
+  const [intent, setIntent] = useState<AnalysisIntent>('auto');
+  const [analyzing, setAnalyzing] = useState<{ uri: string; mode: AnalysisMode } | null>(null);
+  const [choosing, setChoosing] = useState<string | null>(null); // image uri waiting for a manual analysis choice
 
   const close = () => router.navigate('/home');
 
   useEffect(preloadModel, []);
 
-  async function analyze(uri: string) {
-    setAnalyzing(uri);
+  function analyze(uri: string) {
+    // The router cannot tell what is wanted (e.g. a face photo on Auto): let the user choose.
+    if (routeAnalysis({ bodyArea: area, intent }).uncertain) setChoosing(uri);
+    else run(uri, intent);
+  }
+
+  async function run(uri: string, chosen: AnalysisIntent) {
+    setChoosing(null);
+    setAnalyzing({ uri, mode: routeAnalysis({ bodyArea: area, intent: chosen }).mode });
     setTorch(false);
     try {
       const id = newId();
-      const [result, imageUri] = await Promise.all([analyzeImage(uri), persistImage(uri, id)]);
+      const [result, imageUri] = await Promise.all([runHybridAnalysis(uri, { bodyArea: area, intent: chosen }), persistImage(uri, id)]);
       await addScan({ ...result, id, imageUri, bodyArea: area, createdAt: Date.now() });
       router.replace(`/result/${id}`);
     } catch (e) {
       if (e instanceof AnalysisRejected) Alert.alert('Photo not clear enough', e.message);
+      else if (e instanceof ModelUnavailable) Alert.alert('AI model not available', e.message);
       else Alert.alert('Analysis failed', e instanceof Error ? e.message : 'Please try again with another photo.');
     } finally {
       setAnalyzing(null);
@@ -78,7 +101,7 @@ export default function ScanScreen() {
     Alert.alert('Try a sample image', 'Use a demo photo to test the analysis flow.', SAMPLE_URIS.map((uri) => ({ text: SAMPLE_LABELS[uri], onPress: () => analyze(uri) })), { cancelable: true });
   }
 
-  if (analyzing) return <Analyzing uri={analyzing} />;
+  if (analyzing) return <Analyzing uri={analyzing.uri} steps={STEPS[analyzing.mode]} />;
 
   const granted = permission?.granted;
 
@@ -142,6 +165,13 @@ export default function ScanScreen() {
         </View>
 
         <View style={styles.bottom}>
+          <View style={[styles.areaRow, { marginBottom: 10 }]}>
+            {INTENTS.map((o) => (
+              <Pressable key={o.value} onPress={() => setIntent(o.value)} style={[styles.area, o.value === intent && styles.areaActive]}>
+                <Text style={[styles.areaText, o.value === intent && styles.areaTextActive]}>{o.label}</Text>
+              </Pressable>
+            ))}
+          </View>
           <View style={styles.areaRow}>
             {AREAS.map((a) => (
               <Pressable key={a} onPress={() => setArea(a)} style={[styles.area, a === area && styles.areaActive]}>
@@ -168,23 +198,40 @@ export default function ScanScreen() {
           </Pressable>
         </View>
       </SafeAreaView>
+
+      {choosing && (
+        <View style={styles.chooserWrap}>
+          <View style={styles.chooser}>
+            <Text style={styles.chooserTitle}>What should we analyse?</Text>
+            <Text style={styles.chooserSub}>{routeAnalysis({ bodyArea: area, intent }).reasons[0]} Choose the analysis to run.</Text>
+            {MODES.map((m) => (
+              <Pressable key={m} onPress={() => run(choosing, m)} style={styles.chooserBtn}>
+                <Text style={styles.chooserBtnText}>{MODE_LABEL[m]}</Text>
+              </Pressable>
+            ))}
+            <Pressable onPress={() => setChoosing(null)} hitSlop={8}>
+              <Text style={styles.chooserCancel}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
-function Analyzing({ uri }: { uri: string }) {
+function Analyzing({ uri, steps }: { uri: string; steps: string[] }) {
   const [step, setStep] = useState(0);
   const [sweep] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     const loop = Animated.loop(Animated.timing(sweep, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }));
     loop.start();
-    const timer = setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 500);
+    const timer = setInterval(() => setStep((s) => Math.min(s + 1, steps.length - 1)), 500);
     return () => {
       loop.stop();
       clearInterval(timer);
     };
-  }, [sweep]);
+  }, [sweep, steps.length]);
 
   return (
     <View style={[styles.root, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -198,7 +245,7 @@ function Analyzing({ uri }: { uri: string }) {
       </View>
       <Text style={styles.analyzingTitle}>Analyzing your skin…</Text>
       <View style={{ gap: 10, marginTop: 18 }}>
-        {STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <View key={s} style={styles.stepRow}>
             {i < step ? (
               <Ionicons name="checkmark-circle" size={18} color="#34D399" />
@@ -258,4 +305,11 @@ const styles = StyleSheet.create({
   analyzingTitle: { color: '#fff', fontSize: 20, fontWeight: '800', marginTop: 28 },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stepLabel: { color: '#E2E8F0', fontSize: 14, fontWeight: '500' },
+  chooserWrap: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(5,12,30,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  chooser: { width: '100%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 20, gap: 10 },
+  chooserTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
+  chooserSub: { fontSize: 14, color: colors.textMuted, lineHeight: 20, marginBottom: 4 },
+  chooserBtn: { backgroundColor: colors.primarySoft, borderRadius: radius.md, paddingVertical: 13, alignItems: 'center' },
+  chooserBtnText: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
+  chooserCancel: { color: colors.textMuted, fontSize: 14, fontWeight: '600', textAlign: 'center', marginTop: 4 },
 });

@@ -10,10 +10,11 @@ import { CompanyBadge } from '@/components/CompanyBadge';
 import { Card, Disclaimer, type IconName } from '@/components/ui';
 import { assistantLive } from '@/services/assistant';
 import { hasLlmConsent, setLlmConsent } from '@/services/consent';
-import { getModel, getModelInfo, subscribeModelInfo, type ModelState } from '@/services/model/executorch';
+import { getModel, getModelInfo, subscribeModelInfo, type ModelState } from '@/services/model/runtime';
 import { getKbStatus, loadKb, subscribeKbStatus, type KbState } from '@/services/rag/store';
 import { useApp, type SyncStatus } from '@/store/AppStore';
 import { colors, gradients, radius } from '@/theme';
+import { hasSkinHealth } from '@/services/hybrid/router';
 
 const SYNC_LABEL: Record<SyncStatus, { icon: IconName; detail: string }> = {
   off: { icon: 'cloud-offline-outline', detail: 'Demo mode' },
@@ -33,8 +34,8 @@ const KB_DETAIL: Record<KbState, string> = {
 const MODEL_LABEL: Record<ModelState, { icon: IconName; short: string }> = {
   loading: { icon: 'hardware-chip-outline', short: 'Loading…' },
   ready: { icon: 'hardware-chip-outline', short: 'On-device' },
-  untrained: { icon: 'flask-outline', short: 'Demo' },
-  unavailable: { icon: 'flask-outline', short: 'Demo' },
+  untrained: { icon: 'flask-outline', short: 'Not installed' },
+  unavailable: { icon: 'flask-outline', short: 'Unavailable' },
   error: { icon: 'warning-outline', short: 'Error' },
 };
 
@@ -144,7 +145,7 @@ export default function ProfileScreen() {
             <Text style={styles.statLabel}>Scans</Text>
           </Card>
           <Card style={styles.stat}>
-            <Text style={styles.statValue}>{scans.filter((s) => s.risk !== 'low').length}</Text>
+            <Text style={styles.statValue}>{scans.filter((s) => hasSkinHealth(s) && s.risk !== 'low').length}</Text>
             <Text style={styles.statLabel}>Need attention</Text>
           </Card>
           <Card style={styles.stat}>

@@ -7,6 +7,7 @@ import { CompanyMark } from '@/components/CompanyBadge';
 import { colors, radius } from '@/theme';
 import type { Conversation, Scan, User } from '@/types';
 import { groupByRecency } from '@/utils';
+import { scanTitle } from '@/services/hybrid/router';
 
 interface Props {
   open: boolean;
@@ -52,7 +53,7 @@ export function ChatDrawer(props: Props) {
 
   const scanLabel = (c: Conversation) => {
     const s = scans.find((x) => x.id === c.scanId);
-    return s ? s.predictions[0].label.split(' / ')[0] : null;
+    return s ? scanTitle(s).split(' / ')[0] : null;
   };
 
   const rowMenu = (c: Conversation) =>

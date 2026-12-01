@@ -9,6 +9,7 @@ import { useApp } from '@/store/AppStore';
 import { colors, radius, shadow } from '@/theme';
 import type { Scan } from '@/types';
 import { formatDateTime } from '@/utils';
+import { hasSkinHealth, scanTitle } from '@/services/hybrid/router';
 
 export default function HistoryScreen() {
   const { scans, removeScan, refreshScans, syncStatus, cloud } = useApp();
@@ -52,17 +53,19 @@ export default function HistoryScreen() {
             <ScanImage uri={item.imageUri} width={64} height={64} radius={14} cam={item.cam} camSize={item.camSize} showHeatmap />
             <View style={{ flex: 1 }}>
               <Text style={styles.title} numberOfLines={1}>
-                {item.predictions[0].label}
+                {scanTitle(item)}
               </Text>
               <Text style={styles.sub}>
                 {item.bodyArea} · {formatDateTime(item.createdAt)}
               </Text>
-              <View style={{ marginTop: 6 }}>
-                <RiskPill risk={item.risk} />
-              </View>
+              {hasSkinHealth(item) && (
+                <View style={{ marginTop: 6 }}>
+                  <RiskPill risk={item.risk} />
+                </View>
+              )}
             </View>
             <View style={{ alignItems: 'flex-end', gap: 10 }}>
-              <Text style={styles.pct}>{Math.round(item.predictions[0].confidence * 100)}%</Text>
+              {hasSkinHealth(item) && <Text style={styles.pct}>{Math.round(item.predictions[0].confidence * 100)}%</Text>}
               <Pressable onPress={() => confirmDelete(item)} hitSlop={10}>
                 <Ionicons name="trash-outline" size={18} color={colors.textFaint} />
               </Pressable>

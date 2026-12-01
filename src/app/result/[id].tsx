@@ -9,18 +9,38 @@ import { CompanyBadge } from '@/components/CompanyBadge';
 import { ScanImage } from '@/components/ScanImage';
 import { Card, ConfidenceBar, Disclaimer, PrimaryButton, RiskPill, SectionTitle } from '@/components/ui';
 import { isDemoResult } from '@/services/analysis';
+import { visibleCosmetic } from '@/services/hybrid/flags';
+import { hasSkinHealth, MODE_LABEL, scanMode, scanTitle } from '@/services/hybrid/router';
 import { useApp } from '@/store/AppStore';
 import { colors, gradients, radius } from '@/theme';
-import type { Scan } from '@/types';
+import type { CosmeticMetric, RegionFinding, Scan, VisualLevel } from '@/types';
 import { formatDateTime, scanCode } from '@/utils';
 
 const barColors = [colors.primary, colors.teal, colors.textFaint];
 
+const LEVEL_WORD = { few: 'Few', some: 'Some', many: 'More' } as const;
+const INDICATOR_NOUN: Partial<Record<CosmeticMetric['id'], string>> = { pigmentation: 'visible dark spots', pores: 'visible pores', texture: 'visible texture' };
+const indicatorNoun = (id: CosmeticMetric['id']) => INDICATOR_NOUN[id] ?? 'visible lines';
+const levelText = (id: CosmeticMetric['id'], level: VisualLevel) => `${LEVEL_WORD[level]} ${indicatorNoun(id)}`;
+const metricValue = (m: CosmeticMetric) =>
+  m.status === 'measured' ? `${m.value} ${m.unit}` : m.status === 'indicator' ? `${levelText(m.id, m.level)} (experimental)` : 'Not measured';
+const regionText = (id: CosmeticMetric['id'], r: RegionFinding) =>
+  `${r.region}: ${r.level ? levelText(id, r.level).toLowerCase() : `not measured (${r.reason})`}`;
+
 function summary(scan: Scan) {
   const preds = scan.predictions.map((p) => `• ${p.label}: ${Math.round(p.confidence * 100)}%`).join('\n');
+  const health = hasSkinHealth(scan)
+    ? `Top predictions:\n${preds}\n\nModel focus: ${scan.features.map((f) => (f.weight === undefined ? f.feature : `${f.feature} ${Math.round(f.weight * 100)}%`)).join('; ')}\n\n`
+    : '';
+  const cosmetic = scan.analysis?.cosmetic
+    ? `Cosmetic metrics:\n${visibleCosmetic(scan.analysis.cosmetic)
+        .map((m) => `• ${m.label}: ${metricValue(m)}${m.status === 'indicator' ? `\n  ${m.regions.map((r) => regionText(m.id, r)).join('\n  ')}` : ''}`)
+        .join('\n')}\n(Experimental visual indicators are not clinical measurements.)\n\n`
+    : '';
   return (
-    `SkinClin AI scan ${scanCode(scan.id)}\n${formatDateTime(scan.createdAt)} · ${scan.bodyArea}\n\n` +
-    `Top predictions:\n${preds}\n\nModel focus: ${scan.features.map((f) => (f.weight === undefined ? f.feature : `${f.feature} ${Math.round(f.weight * 100)}%`)).join('; ')}\n\n` +
+    `SkinClin AI scan ${scanCode(scan.id)}\n${formatDateTime(scan.createdAt)} · ${scan.bodyArea} · ${MODE_LABEL[scanMode(scan)]}\n\n` +
+    health +
+    cosmetic +
     (isDemoResult(scan) ? 'NOTE: this was a simulated demo result.\n\n' : '') +
     'AI-assisted screening for informational purposes only. Not a medical diagnosis.'
   );
@@ -47,7 +67,9 @@ export default function ResultScreen() {
     );
   }
 
-  const top = scan.predictions[0];
+  const top = scan.predictions[0] as Scan['predictions'][number] | undefined;
+  const mode = scanMode(scan);
+  const cosmetic = scan.analysis?.cosmetic && visibleCosmetic(scan.analysis.cosmetic);
   const share = () => Share.share({ message: summary(scan) });
   const confirmDelete = () =>
     Alert.alert('Delete scan?', (cloud ? 'The photo and its analysis will be removed from this device and your account.' : 'The photo and its analysis will be removed from this device.'), [
@@ -79,7 +101,8 @@ export default function ResultScreen() {
 
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 40 + insets.bottom }]} showsVerticalScrollIndicator={false}>
         <View>
-          <ScanImage uri={scan.imageUri} width={imgW} height={imgW * 0.78} cam={scan.cam} camSize={scan.camSize} showHeatmap={view === 'heatmap'} radius={radius.xl} />
+          <ScanImage uri={scan.imageUri} width={imgW} height={imgW * 0.78} cam={scan.cam} camSize={scan.camSize} showHeatmap={!!top && view === 'heatmap'} radius={radius.xl} />
+          {top && (
           <View style={styles.toggle}>
             {(['heatmap', 'original'] as const).map((v) => (
               <Pressable key={v} onPress={() => setView(v)} style={[styles.toggleBtn, view === v && styles.toggleActive]}>
@@ -87,7 +110,8 @@ export default function ResultScreen() {
               </Pressable>
             ))}
           </View>
-          {view === 'heatmap' && (
+          )}
+          {top && view === 'heatmap' && (
             <View style={styles.legend}>
               <Text style={styles.legendText}>Low</Text>
               <LinearGradient colors={['#1E6BFF', '#3DDC84', '#FFE600', '#FF8A00', '#FF1E1E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.legendBar} />
@@ -99,19 +123,27 @@ export default function ResultScreen() {
         <Card style={{ marginTop: -36, marginHorizontal: 12 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.caption}>Most likely condition</Text>
-              <Text style={styles.condition}>{top.label}</Text>
+              <Text style={styles.caption}>{top ? 'Most likely condition' : 'Analysis'}</Text>
+              <Text style={styles.condition}>{scanTitle(scan)}</Text>
               <Text style={styles.meta}>
                 {scan.bodyArea} · {formatDateTime(scan.createdAt)}
               </Text>
             </View>
-            <View style={styles.ring}>
-              <Text style={styles.ringValue}>{Math.round(top.confidence * 100)}%</Text>
-              <Text style={styles.ringLabel}>match</Text>
-            </View>
+            {top && (
+              <View style={styles.ring}>
+                <Text style={styles.ringValue}>{Math.round(top.confidence * 100)}%</Text>
+                <Text style={styles.ringLabel}>match</Text>
+              </View>
+            )}
           </View>
           <View style={styles.tagsRow}>
-            <RiskPill risk={scan.risk} />
+            {top && <RiskPill risk={scan.risk} />}
+            {scan.analysis && (
+              <View style={[styles.tag, { backgroundColor: colors.tealSoft }]}>
+                <Ionicons name="git-branch-outline" size={12} color={colors.teal} />
+                <Text style={[styles.tagText, { color: colors.teal }]}>{MODE_LABEL[mode]}</Text>
+              </View>
+            )}
             <View style={[styles.tag, scan.quality !== 'Good' && { backgroundColor: colors.warningSoft }]}>
               <Ionicons name="image-outline" size={12} color={scan.quality === 'Good' ? colors.primary : colors.warning} />
               <Text style={[styles.tagText, scan.quality !== 'Good' && { color: colors.warning }]}>Image quality: {scan.quality}</Text>
@@ -125,6 +157,8 @@ export default function ResultScreen() {
           </View>
         </Card>
 
+        {top && (
+        <>
         <View style={{ marginTop: 24 }}>
           <SectionTitle title="Top predictions" />
           <Card>
@@ -158,7 +192,52 @@ export default function ResultScreen() {
             </Text>
           </Card>
         </View>
+        </>
+        )}
 
+        {cosmetic && (
+          <View style={{ marginTop: 24 }}>
+            <SectionTitle title="Cosmetic metrics" />
+            <Card>
+              {cosmetic.map((m, i) => (
+                <View key={m.id} style={[styles.metricRow, i > 0 && styles.metricBorder]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.metricLabel}>{m.label}</Text>
+                    <Text style={styles.metricNote}>{m.status === 'not_measured' ? m.reason : m.method}</Text>
+                    {m.status === 'indicator' &&
+                      m.regions.map((r) => (
+                        <Text key={r.region} style={styles.metricNote}>
+                          {regionText(m.id, r)}
+                        </Text>
+                      ))}
+                  </View>
+                  <Text style={[styles.metricValue, m.status === 'not_measured' && { color: colors.textFaint }]}>{metricValue(m)}</Text>
+                </View>
+              ))}
+            </Card>
+          </View>
+        )}
+        {!cosmetic && mode !== 'skin_health' && (
+          <View style={{ marginTop: 24 }}>
+            <Disclaimer text="Cosmetic metric details are kept on the device that took this scan." />
+          </View>
+        )}
+
+        {scan.analysis && (
+          <View style={{ marginTop: 24 }}>
+            <SectionTitle title="Why this analysis" />
+            <Card>
+              {scan.analysis.reasons.map((r) => (
+                <View key={r} style={styles.featureRow}>
+                  <View style={[styles.featureDot, { backgroundColor: colors.teal }]} />
+                  <Text style={styles.featureText}>{r}</Text>
+                </View>
+              ))}
+            </Card>
+          </View>
+        )}
+
+        {top && (
         <Pressable onPress={() => router.push({ pathname: '/assistant', params: { scanId: scan.id } })} style={{ marginTop: 20 }}>
           <LinearGradient colors={gradients.ai} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.askCard}>
             <View style={styles.askIcon}>
@@ -171,6 +250,7 @@ export default function ResultScreen() {
             <Ionicons name="arrow-forward" size={20} color="#fff" />
           </LinearGradient>
         </Pressable>
+        )}
 
         <View style={{ marginTop: 16, gap: 12 }}>
           <PrimaryButton label="Share with my dermatologist" icon="medkit-outline" onPress={share} />
@@ -220,6 +300,11 @@ const styles = StyleSheet.create({
   featureDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF6A00' },
   featureText: { flex: 1, fontSize: 14, color: colors.text, fontWeight: '500' },
   featureWeight: { fontSize: 13, fontWeight: '700', color: colors.warning },
+  metricRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  metricBorder: { borderTopWidth: 1, borderTopColor: colors.border },
+  metricLabel: { fontSize: 14, fontWeight: '600', color: colors.text },
+  metricNote: { fontSize: 12, color: colors.textFaint, marginTop: 2 },
+  metricValue: { fontSize: 13, fontWeight: '700', color: colors.text },
   modelMeta: { fontSize: 11, color: colors.textFaint, marginTop: 8 },
   askCard: { borderRadius: radius.lg, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'center' },
   askIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },

@@ -1,0 +1,23 @@
+{
+  "status": "FROZEN 2026-12-01 for independent validation. Do not change any value after looking at validation data; a change requires a new version and a new, unseen validation set.",
+  "version": "acne-adaptive-1",
+  "model": {
+    "file": "model_files/acne_detector.onnx",
+    "sha256": "de7b25f3d1e2af69ee18f2b55cb6d93edf3c8dd29662a1c64cf8d903c3fa8526",
+    "description": "Glowlytics YOLOv8s acne detector, single class 'acne', input 640x640. Licence conflict unresolved (card MIT, metadata AGPL-3.0)."
+  },
+  "detection": { "confidence": 0.25, "nms_iou": 0.45, "containment_merge": 0.7, "tile_size": 640, "tile_overlap": 0.25, "tile_edge_px": 4 },
+  "routing": {
+    "frontal_ratio_range": [0.67, 1.5],
+    "frontal_ratios": "nose tip (1) between face-oval edges (234, 454), and outer eye corners (33, 263) from nose bridge (168); both must lie in range",
+    "face_crop_margin": 0.1,
+    "skin_mask": "face oval minus eyes, eyebrows, lips grown by 0.02 x face width (src/services/hybrid/faceRegions.ts)",
+    "paths": {
+      "frontal_face": "T640 tiles on face crop, keep detections whose centre lies on the skin mask",
+      "turned_face": "T640 tiles on face crop, no mask",
+      "manual_skin_crops": "T640 tiles on each given crop (no face needed)",
+      "whole_image": "T640 tiles on the whole image (no face, no crops)"
+    }
+  },
+  "validation": { "match_iou": 0.3, "matching": "greedy, highest score first, one-to-one", "count_error": "per image: predicted - annotated lesions" }
+}

@@ -10,6 +10,7 @@ import { useApp } from '@/store/AppStore';
 import { colors, gradients, radius, shadow } from '@/theme';
 import type { Scan } from '@/types';
 import { formatDay, greeting } from '@/utils';
+import { hasSkinHealth, scanTitle } from '@/services/hybrid/router';
 
 const actionStyle = {
   capture: { icon: 'camera-outline' as IconName, color: colors.primary, bg: colors.primarySoft },
@@ -22,7 +23,7 @@ const RISK_PENALTY = { low: 8, moderate: 25, high: 45 };
 
 /** 0–100 indicator from the last five scans' risk levels. Not a clinical score. */
 function skinScore(scans: Scan[]) {
-  const recent = scans.slice(0, 5);
+  const recent = scans.filter(hasSkinHealth).slice(0, 5);
   if (!recent.length) return null;
   return Math.round(100 - recent.reduce((s, x) => s + RISK_PENALTY[x.risk], 0) / recent.length);
 }
@@ -31,7 +32,7 @@ export default function HomeScreen() {
   const { user, scans } = useApp();
   const insets = useSafeAreaInsets();
   const score = skinScore(scans);
-  const attention = scans.filter((s) => s.risk !== 'low').length;
+  const attention = scans.filter((s) => hasSkinHealth(s) && s.risk !== 'low').length;
 
   const openLatestHeatmap = () => {
     if (!scans.length) {
@@ -160,19 +161,23 @@ export default function HomeScreen() {
                 <ScanImage uri={s.imageUri} width={52} height={52} radius={14} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle} numberOfLines={1}>
-                    {s.predictions[0].label}
+                    {scanTitle(s)}
                   </Text>
                   <Text style={styles.rowSub}>
                     {s.bodyArea} · {formatDay(s.createdAt)}
                   </Text>
-                  <View style={{ marginTop: 6 }}>
-                    <RiskPill risk={s.risk} />
+                  {hasSkinHealth(s) && (
+                    <View style={{ marginTop: 6 }}>
+                      <RiskPill risk={s.risk} />
+                    </View>
+                  )}
+                </View>
+                {hasSkinHealth(s) && (
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.score}>{Math.round(s.predictions[0].confidence * 100)}%</Text>
+                    <Text style={styles.scoreLabel}>match</Text>
                   </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.score}>{Math.round(s.predictions[0].confidence * 100)}%</Text>
-                  <Text style={styles.scoreLabel}>match</Text>
-                </View>
+                )}
               </Pressable>
             ))}
           </Card>

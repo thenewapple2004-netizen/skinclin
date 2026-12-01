@@ -1,11 +1,11 @@
 // Skin analysis service. Real on-device inference when a trained model is installed and the
-// native runtime is available (development build); otherwise a clearly-labelled simulation
-// so every screen can still be demonstrated (Expo Go, no trained checkpoint yet).
+// native runtime is available (development build). The clearly-labelled simulation is used ONLY
+// for the bundled sample images; a real user photo is never given simulated predictions.
 
 import { conditionInfo, CONDITIONS, type ConditionInfo } from '@/data/conditions';
 import type { AnalysisResult, Feature } from '@/types';
 import { isSample, sampleName } from './images';
-import { getModel, modelLabel } from './model/executorch';
+import { getModel, getModelInfo, modelLabel } from './model/runtime';
 import { toModelPixels } from './model/preprocess';
 import { describeCam, isOutOfDistribution, softmax } from './model/postprocess';
 import { estimateQuality } from './model/quality';
@@ -15,6 +15,9 @@ export const isDemoResult = (r: Pick<AnalysisResult, 'model'>) => r.model === DE
 
 /** The photo cannot be analysed reliably; the message is safe to show the user. */
 export class AnalysisRejected extends Error {}
+
+/** The trained model cannot run here (Expo Go, web, not installed, failed to load); the message is safe to show. */
+export class ModelUnavailable extends Error {}
 
 function buildFeatures(info: ConditionInfo, cam: ArrayLike<number>, size: number): Feature[] {
   const typical = info.typical.slice(0, 2).map((t) => ({ feature: `Typical of ${info.label.split(' / ')[0]}: ${t.toLowerCase()}` }));
@@ -123,7 +126,14 @@ async function simulate(uri: string): Promise<AnalysisResult> {
 // ──────────────────────────────── public ───────────────────────────────
 
 export async function analyzeImage(uri: string): Promise<AnalysisResult> {
-  return (await runModel(uri)) ?? simulate(uri);
+  const real = await runModel(uri);
+  if (real) return real;
+  if (isSample(uri)) return simulate(uri); // demo images only, labelled "Simulated result"
+  throw new ModelUnavailable(
+    `The skin-health AI model is not available on this device. ${getModelInfo().detail} ` +
+      'Your photo was not analysed, because SkinClin never shows simulated results for real photos. ' +
+      'Use the app build with the on-device model, or choose a cosmetic analysis.',
+  );
 }
 
 /** Start loading the model early so the first scan is not slowed by session creation. */

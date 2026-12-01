@@ -6,10 +6,12 @@
 // falls back to simulated results there. Use a development build for real inference.
 
 import { Asset } from 'expo-asset';
+import { TurboModuleRegistry } from 'react-native';
 
 import head from '../../../assets/model/skinclin.head.json';
 import meta from '../../../assets/model/skinclin.meta.json';
 import { applyHead, decodeHead } from './head';
+import { DEV_URL, devRemoteConfigured, devRemoteLabel, loadDevRemote } from './devRemote';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const modelAsset = require('../../../assets/model/skinclin.pte');
@@ -44,7 +46,7 @@ const ARCH_NAMES: Record<string, string> = {
   efficientformerv2_s0: 'EfficientFormerV2-S0',
 };
 
-export const modelLabel = () =>
+const nativeModelLabel = () =>
   `${ARCH_NAMES[meta.architecture] ?? meta.architecture}${meta.quantize === 'static' ? ' int8' : ''} · on-device`;
 
 let info: ModelInfo = { state: 'loading', detail: 'Not loaded yet' };
@@ -64,10 +66,34 @@ export function subscribeModelInfo(listener: () => void) {
   };
 }
 
+/** The label stored with results: says when the dev server (not the phone) ran the model. */
+export const modelLabel = () => (usingDevRemote ? devRemoteLabel() : nativeModelLabel());
+let usingDevRemote = false;
+
 async function load(): Promise<Loaded | null> {
   // An untrained export would give meaningless predictions; only the developer flag runs it.
   if (!meta.trained && process.env.EXPO_PUBLIC_ALLOW_UNTRAINED_MODEL !== '1') {
-    setInfo({ state: 'untrained', detail: 'No trained model installed (demo results)' });
+    setInfo({ state: 'untrained', detail: 'No trained model is installed.' });
+    return null;
+  }
+
+  // Check the native modules exist before importing the package: importing react-native-executorch
+  // pulls in react-native-blob-util, which throws (and is reported as an error) when its native
+  // module is missing, as in Expo Go. Looking them up in the registry never throws.
+  if (!TurboModuleRegistry.get('ETInstaller') || !TurboModuleRegistry.get('ReactNativeBlobUtil')) {
+    // Expo Go: optionally use the developer's own computer (tools/dev_inference_server.py).
+    if (devRemoteConfigured) {
+      try {
+        const remote = await loadDevRemote();
+        usingDevRemote = true;
+        setInfo({ state: 'ready', detail: `${devRemoteLabel()} at ${DEV_URL}` });
+        return remote;
+      } catch (e) {
+        setInfo({ state: 'unavailable', detail: e instanceof Error ? e.message : 'Dev inference server unavailable.' });
+        return null;
+      }
+    }
+    setInfo({ state: 'unavailable', detail: 'It needs a development build; Expo Go and web cannot run it.' });
     return null;
   }
 
@@ -77,7 +103,7 @@ async function load(): Promise<Loaded | null> {
     et = require('react-native-executorch'); // throws when the native module is not in the app (Expo Go)
     if (!et.loadModel) throw new Error('native module missing');
   } catch {
-    setInfo({ state: 'unavailable', detail: 'Needs a development build (not available in Expo Go)' });
+    setInfo({ state: 'unavailable', detail: 'It needs a development build; Expo Go and web cannot run it.' });
     return null;
   }
 
@@ -94,7 +120,7 @@ async function load(): Promise<Loaded | null> {
     const tIn = et.tensor('float32', [1, 3, size, size]);
     const tOut = et.tensor('float32', [1, headWeights.channels, camSize, camSize]);
 
-    setInfo({ state: 'ready', detail: `${modelLabel()} · ${(meta.sizeBytes / 1e6).toFixed(0)} MB` });
+    setInfo({ state: 'ready', detail: `${nativeModelLabel()} · ${(meta.sizeBytes / 1e6).toFixed(0)} MB` });
     return {
       size,
       camSize,

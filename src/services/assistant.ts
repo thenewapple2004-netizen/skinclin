@@ -8,6 +8,7 @@ import type { ChatMessage, Scan } from '@/types';
 import { newId } from '@/utils';
 import { isDemoResult } from './analysis';
 import { supabase } from '@/lib/supabase';
+import { hasSkinHealth } from './hybrid/router';
 import { AssistantError, generate, geminiConfigured, runAssistant, setAccessTokenProvider } from './llm/models';
 import { emergencyAnswer } from './llm/pipeline';
 import type { ScanContext } from './llm/prompt';
@@ -20,7 +21,7 @@ setAccessTokenProvider(async () => (await supabase?.auth.getSession())?.data.ses
 export const assistantLive = geminiConfigured;
 
 export function suggestedPrompts(scan?: Scan): string[] {
-  if (!scan) {
+  if (!scan || !hasSkinHealth(scan)) {
     return ['How do I take a good skin photo?', 'What are the ABCDE signs of melanoma?', 'How can I protect my skin from the sun?', 'What helps dry, itchy skin?'];
   }
   return ['Explain my result in simple words', 'Why did the AI highlight this area?', 'What treatments are usually recommended?', 'When should I see a doctor?'];
@@ -51,7 +52,7 @@ export async function askAssistant(question: string, scan: Scan | undefined, his
 
   if (!geminiConfigured) return demoAnswer(question, scan);
 
-  const out = await runAssistant({ retrieve: retrievePassages, generate }, { question, scan: scan && scanContext(scan), history });
+  const out = await runAssistant({ retrieve: retrievePassages, generate }, { question, scan: scan && hasSkinHealth(scan) ? scanContext(scan) : undefined, history });
   return assistantMessage(out);
 }
 
@@ -61,7 +62,7 @@ async function demoAnswer(question: string, scan?: Scan): Promise<ChatMessage> {
   await new Promise((r) => setTimeout(r, 900 + Math.random() * 500));
   const q = question.toLowerCase();
 
-  if (!scan) {
+  if (!scan || !hasSkinHealth(scan)) {
     if (q.includes('abcde') || q.includes('melanoma')) {
       const info = conditionInfo('Melanoma / Nevi / Moles');
       return assistantMessage({ text: info.differential ?? info.summary });

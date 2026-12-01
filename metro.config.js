@@ -2,7 +2,8 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
-// the on-device model (ExecuTorch .pte) ships as a bundled asset
-config.resolver.assetExts.push('pte', 'kbj'); // model program + bundled medical library
+// pte: ExecuTorch program (native), onnx: ONNX model (web only: required solely by runtime.web.ts,
+// so native bundles never include it), kbj: bundled medical library
+config.resolver.assetExts.push('pte', 'onnx', 'kbj');
 
 module.exports = config;
